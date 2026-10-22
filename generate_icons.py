@@ -13,6 +13,8 @@ import argparse
 from PIL import Image, ImageDraw
 
 
+import utils.transport
+import utils.session
 def hex_to_rgba(value: str):
     value = value.lstrip("#")
     return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
