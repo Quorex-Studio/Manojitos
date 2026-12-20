@@ -59,6 +59,41 @@ export function SaleClientsList({ clients, profiles, search }: { clients: SaleCl
       .sort((a, b) => b.balanceUsd - a.balanceUsd || +new Date(b.lastAt) - +new Date(a.lastAt));
   }, [clients, search]);
 
+  const [edit, setEdit] = useState<SaleClient | null>(null);
+  const fields = { name: 'Nombre', dni: 'Cédula', phone: 'Teléfono', email: 'Correo', address: 'Dirección' } as const;
+  const saveContact = async () => {
+    if (!edit || busy) return;
+    const original = clients.find(c => c.key === edit.key);
+    if (!original || !edit.name.trim() || (edit.email.trim() && !isValidEmail(edit.email.trim()))) {
+      toast.error('Revisa el nombre y el correo'); return;
+    }
+    const contact = { ...edit, email: edit.email.trim(), name: edit.name.trim() };
+    const account = profiles.find(p => (digits(contact.dni) && digits(p.dni) === digits(contact.dni)) ||
+      (phoneKey(contact.phone).length === 10 && phoneKey(p.phone || '') === phoneKey(contact.phone)) ||
+      (contact.email && contact.email.toLowerCase() === p.email?.toLowerCase()));
+    const other = clients.find(c => c.key !== edit.key && ((digits(contact.dni) && digits(c.dni) === digits(contact.dni)) ||
+      (phoneKey(contact.phone).length === 10 && phoneKey(c.phone) === phoneKey(contact.phone)) ||
+      (contact.email && contact.email.toLowerCase() === c.email?.toLowerCase())));
+    if (other) { toast.error('Coincidencia con ' + other.name + '. Revisa ambas fichas antes de agrupar ventas.'); return; }
+    const patch = Object.fromEntries((Object.keys(fields) as Array<keyof typeof fields>)
+      .filter(k => contact[k].trim() !== original[k]).map(k => ['client_' + k, contact[k].trim() || null]));
+    if (!Object.keys(patch).length) return;
+    if (!await confirm({ title: '¿Actualizar los datos de estas ventas?',
+      description: (account ? 'Coincide con ' + account.full_name + '. Puedes vincular la cuenta después. ' : '') +
+        'Verifica que las ' + original.purchases + ' compras pertenecen a ' + contact.name + '. Se modificarán solo los datos editados.',
+      confirmText: 'Guardar datos' })) return;
+    setBusy(edit.key);
+    try {
+      const { error, count } = await supabase.from('sales').update(patch, { count: 'exact' })
+        .in('id', original.saleIds).is('customer_user_id', null);
+      if (error) throw error;
+      await queryClient.invalidateQueries();
+      setEdit(null);
+      if (count !== original.saleIds.length) toast.error('Se actualizaron solo algunas ventas. Revisa la ficha.');
+      else toast.success('Datos actualizados');
+    } catch { toast.error('No se pudieron guardar los cambios'); }
+    finally { setBusy(null); }
+  };
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['sale-clients'] });
     queryClient.invalidateQueries({ queryKey: ['customers'] });
@@ -138,6 +173,7 @@ export function SaleClientsList({ clients, profiles, search }: { clients: SaleCl
                   </a>
                 )}
               </div>
+              <Button variant="outline" disabled={!!busy} onClick={() => setEdit({...c})}>Editar datos</Button>
               {account ? (
                 <Button variant="outline" className="h-10 gap-2 rounded-full" disabled={busy === c.key} onClick={() => link(c, account)}>
                   {busy === c.key ? <Loader className="h-4 w-4 animate-spin" /> : <LinkIcon className="h-4 w-4" />}
@@ -154,6 +190,18 @@ export function SaleClientsList({ clients, profiles, search }: { clients: SaleCl
         })}
       </ul>
 
+      <Dialog open={!!edit} onOpenChange={open => { if (!open && !busy) setEdit(null); }}>
+        <DialogContent className="max-h-[88dvh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Editar cliente sin cuenta</DialogTitle>
+            <DialogDescription>Los cambios se aplican a sus ventas. Revisa las compras si hay nombres repetidos.</DialogDescription>
+          </DialogHeader>
+          {edit && (Object.keys(fields) as Array<keyof typeof fields>).map(k =>
+            <label key={k} className="grid gap-1 text-sm">{fields[k]}
+              <Input value={edit[k]} disabled={!!busy} onChange={e => setEdit({...edit, [k]: e.target.value})} />
+            </label>)}
+          <Button disabled={!!busy} onClick={saveContact}>Revisar cambios</Button>
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!saving} onOpenChange={o => { if (!o) setSaving(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

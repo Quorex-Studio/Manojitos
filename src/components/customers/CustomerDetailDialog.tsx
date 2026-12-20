@@ -21,7 +21,12 @@ import { useSaleClients } from '@/hooks/useSaleClients';
 import { useKycUrl } from '@/hooks/useKycUrl';
 
 
+type EditableProfile = CustomerProfile & Partial<Record<'city' | 'state' | 'zip_code' | 'notes', string | null>>;
 const contactFields = [
+  { key: 'city', label: 'Ciudad', type: 'text' },
+  { key: 'state', label: 'Estado', type: 'text' },
+  { key: 'zip_code', label: 'Código postal', type: 'text' },
+  { key: 'notes', label: 'Notas del perfil', type: 'text' },
   { key: 'full_name', label: 'Nombre completo', type: 'text' },
   { key: 'dni', label: 'Cédula', type: 'text' },
   { key: 'phone', label: 'Teléfono', type: 'tel' },
@@ -33,16 +38,16 @@ const identityKey = (value: string | null) => (value ?? '').replace(/[^a-z0-9]/g
 const phoneKey = (value: string | null) => (value ?? '').replace(/\D/g, '').replace(/^58(?=\d{10}$)|^0(?=\d{10}$)/, '');
 const emailKey = (value: string | null) => (value ?? '').trim().toLowerCase();
 
-function CustomerContactEditor({ customer }: { customer: CustomerProfile }) {
+function CustomerContactEditor({ customer }: { customer: EditableProfile }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const { data: saleClients } = useSaleClients(editing);
   const [busy, setBusy] = useState(false);
   const [matches, setMatches] = useState<Array<{ name: string; fields: string[] }>>([]);
-  const [draft, setDraft] = useState({ full_name: '', dni: '', phone: '', email: '', address: '' });
+  const [draft, setDraft] = useState({ full_name: '', dni: '', phone: '', email: '', address: '', city: '', state: '', zip_code: '', notes: '' });
 
   const startEditing = () => {
-    setDraft({ full_name: customer.full_name ?? '', dni: customer.dni ?? '', phone: customer.phone ?? '', email: customer.email ?? '', address: customer.address ?? '' });
+    setDraft({ full_name: customer.full_name ?? '', dni: customer.dni ?? '', phone: customer.phone ?? '', email: customer.email ?? '', address: customer.address ?? '', city: customer.city ?? '', state: customer.state ?? '', zip_code: customer.zip_code ?? '', notes: customer.notes ?? '' });
     setMatches([]);
     setEditing(true);
   };
@@ -54,6 +59,10 @@ function CustomerContactEditor({ customer }: { customer: CustomerProfile }) {
       phone: draft.phone.trim(),
       email: emailKey(draft.email) || null,
       address: draft.address.trim() || null,
+      city: draft.city.trim() || null,
+      state: draft.state.trim() || null,
+      zip_code: draft.zip_code.trim() || null,
+      notes: draft.notes.trim() || null,
     };
     setBusy(true);
     setMatches([]);
@@ -82,6 +91,7 @@ function CustomerContactEditor({ customer }: { customer: CustomerProfile }) {
         .update(values).eq('id', customer.id).select('id').single();
       if (updateError) throw updateError;
       await queryClient.invalidateQueries({ queryKey: ['customers'] });
+      await queryClient.invalidateQueries({ queryKey: ['sale-clients'] });
       setEditing(false);
       toast({ title: 'Datos de contacto actualizados' });
     } catch (error) {
@@ -92,7 +102,7 @@ function CustomerContactEditor({ customer }: { customer: CustomerProfile }) {
     }
   };
 
-  if (!editing) return <Button type="button" variant="outline" onClick={startEditing}>Editar datos de contacto</Button>;
+  if (!editing) return <Button type="button" variant="outline" onClick={startEditing}>Editar ficha del cliente</Button>;
 
   return (
     <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={event => { event.preventDefault(); void save(); }}>
