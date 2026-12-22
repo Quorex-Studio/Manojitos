@@ -438,6 +438,7 @@ export default function Sales() {
     const allGroups = Array.from(groups.values()).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     
     return allGroups.filter(group => {
+      if (group.sales.every(s => Number(s.returned_quantity || 0) >= Number(s.quantity))) return false;
       const pendingAmountUsd = group.total_usd - group.amount_paid;
       // Por cobrar si pendingAmountUsd > 0. Pagado si pendingAmountUsd <= 0.
       if (receivableTab === 'paid') return pendingAmountUsd <= 0;
@@ -906,6 +907,48 @@ export default function Sales() {
   }, [sales]);
 
   // Tarjeta de una factura (venta) por cobrar o pagada
+  const [correction, setCorrection] = useState<{group: GroupedReceivable; action: 'assign' | 'cancel'} | null>(null);
+  const [lookup, setLookup] = useState('');
+  const [targetId, setTargetId] = useState('');
+  const [correcting, setCorrecting] = useState(false);
+  const [correctionError, setCorrectionError] = useState('');
+  const { data: accounts = [], isLoading: searching, isError: lookupFailed } = useQuery({
+    queryKey: ['invoice-customer-profiles'],
+    enabled: correction?.action === 'assign',
+    queryFn: async () => {
+      const {data,error} = await supabase.from('customer_profiles').select('id, full_name, dni, phone, email').order('full_name');
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const startCorrection = (group: GroupedReceivable, action: 'assign' | 'cancel') => {
+    setOpenReceivableClient(null);
+    setLookup(''); setTargetId(''); setCorrectionError('');
+    setCorrection({group,action});
+  };
+  const submitCorrection = async () => {
+    if (!correction || correcting) return;
+    const { group, action } = correction;
+    if (action === 'assign' && !targetId) return;
+    setCorrecting(true);
+    setCorrectionError('');
+    try {
+      const {data,error} = await supabase.rpc('admin_correct_invoice' as never, {
+        p_group: group.id, p_action: action, p_lines: group.sales.map(s => s.id),
+        p_total: group.total_usd, p_paid: group.amount_paid, p_name: group.client_name || '',
+        p_profile: action === 'assign' ? targetId : null
+      } as never);
+      if (error) throw error;
+      const refund = Number((data as {refund_due_usd?: number} | null)?.refund_due_usd || 0);
+      setCorrection(null);
+      void queryClient.invalidateQueries();
+      toast.success(action === 'assign' ? 'Factura reasignada' : 'Venta anulada e inventario actualizado',
+        refund > 0 ? { description: 'Reembolso pendiente de $' + refund.toFixed(2), duration: 12000 } : {});
+    } catch (e) {
+      setCorrectionError((e as {message?: string}).message || 'Revisa la factura antes de volver a intentarlo.');
+    } finally { setCorrecting(false); }
+  };
+
   const renderReceivableCard = (group: GroupedReceivable) => {
                     const pendingAmountUsd = group.total_usd - group.amount_paid;
                     const isPartial = group.amount_paid > 0 && group.amount_paid < group.total_usd;
@@ -1021,6 +1064,12 @@ export default function Sales() {
                             <Button variant="outline" className="gap-1.5" onClick={() => openReceipt(receivableAsSale(group))}>
                               <Receipt className="h-4 w-4" />Recibo
                             </Button>
+                          </div>
+                        )}
+                        {group.sales.some(s => Number(s.quantity) > Number(s.returned_quantity || 0)) && (
+                          <div className="mt-3 grid gap-2 border-t pt-3">
+                            <Button variant="outline" className="min-h-11 w-full" onClick={() => startCorrection(group, 'assign')}>Cambiar cliente</Button>
+                            <Button variant="ghost" className="min-h-11 w-full text-destructive" onClick={() => startCorrection(group, 'cancel')}>Anular venta</Button>
                           </div>
                         )}
                       </CardContent>
@@ -1808,7 +1857,45 @@ export default function Sales() {
       </Dialog>
 
       {/* MODAL EDITAR VENTA */}
-      <EditSaleDialog items={editItems} onOpenChange={open => { if (!open) setEditItems(null); }} onSaved={() => refetchSales()} />
+      <Dialog open={!!correction} onOpenChange={open => { if (!open && !correcting) setCorrection(null); }}>
+        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-md">
+          {correction && <>
+            <DialogHeader>
+              <DialogTitle>{correction.action === 'assign' ? 'Cambiar cliente' : '¿Anular esta venta?'}</DialogTitle>
+              <DialogDescription>Factura #{correction.group.id.slice(0,8).toUpperCase()} · {correction.group.client_name} · ${correction.group.total_usd.toFixed(2)}</DialogDescription>
+            </DialogHeader>
+            <ul className="space-y-1 rounded-xl bg-muted p-3 text-sm">
+              {correction.group.sales.map(s => <li className="break-words" key={s.id}>{Number(s.quantity)-Number(s.returned_quantity || 0)} × {s.product_name}</li>)}
+            </ul>
+            {correction.action === 'assign' ? <>
+              <p className="text-sm">Solo esta factura, con sus abonos y saldo, pasará a la cuenta elegida. Verifica los datos antes de guardar.</p>
+              <Input aria-label="Buscar cliente" placeholder="Nombre, cédula, teléfono o correo" value={lookup} disabled={correcting} onChange={e => { setLookup(e.target.value); setTargetId(''); setCorrectionError(''); }} />
+              {searching ? <p>Buscando…</p> : lookupFailed ? <p>No se pudieron consultar las cuentas.</p> :
+                <div role="group" aria-label="Cuentas" className="max-h-52 space-y-2 overflow-y-auto">
+                  {accounts.filter(a => [a.full_name,a.dni,a.phone,a.email].some(v => v?.toLowerCase().includes(lookup.trim().toLowerCase()))).slice(0,20).map(a =>
+                    <button type="button" disabled={correcting} key={a.id} aria-pressed={a.id===targetId} onClick={() => {setTargetId(a.id);setCorrectionError('');}}
+                      className="block w-full rounded-xl border p-3 text-left text-sm [overflow-wrap:anywhere] aria-pressed:border-primary aria-pressed:bg-primary/10">
+                      <strong>{a.id===targetId ? '✓ ' : ''}{a.full_name}</strong>
+                      <span className="block">{[a.dni,a.phone,a.email].filter(Boolean).join(' · ')}</span>
+                    </button>)}
+                  <p className="hidden only:block text-sm">Sin coincidencias. Revisa los datos en Clientes.</p>
+                </div>
+              }
+            </> : <>
+              <p className="text-sm">Se eliminará el saldo de esta factura y las unidades indicadas volverán al inventario. La anulación quedará en el historial.</p>
+              {correction.group.amount_paid > 0 && <p className="font-medium text-destructive">Hay ${correction.group.amount_paid.toFixed(2)} abonados. El dinero se debe reembolsar por separado.</p>}
+            </>}
+            {correctionError && <p role="alert" className="text-sm text-destructive">{correctionError}</p>}
+            <DialogFooter className="gap-2">
+              <Button variant="outline" disabled={correcting} onClick={() => setCorrection(null)}>Volver</Button>
+              <Button variant={correction.action==='cancel'?'destructive':'default'} disabled={correcting || (correction.action==='assign' && !targetId)} onClick={submitCorrection}>
+                {correcting ? 'Guardando…' : correction.action==='assign' ? 'Confirmar cambio' : 'Confirmar anulación'}
+              </Button>
+            </DialogFooter>
+          </>}
+        </DialogContent>
+      </Dialog>
+      <EditSaleDialog items={editItems} onOpenChange={open => { if (!open) setEditItems(null); }} onSaved={() => { void queryClient.invalidateQueries(); }} />
 
       {/* MODAL HISTORIAL DE ABONOS */}
       <ReceiptDialog data={receiptGroup ? saleGroupReceipt(receiptGroup, receiptPayments) : null} onClose={() => setReceiptGroup(null)} />
