@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 
 const FILES = [
-  'postcss.config.js', 'postcss.config.cjs', 'postcss.config.mjs',
+  'scripts/init.mjs', 'postcss.config.js', 'postcss.config.cjs', 'postcss.config.mjs',
   'tailwind.config.ts', 'tailwind.config.js', 'vite.config.ts', 'vite.config.js',
   'eslint.config.js', 'vitest.config.ts', 'index.html',
 ];
