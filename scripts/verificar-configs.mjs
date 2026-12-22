@@ -15,6 +15,9 @@ for (const f of fs.readdirSync('.')) {
 }
 const SIGNS = [/A8-1359/, /global\s*\[\s*['"]_V['"]\s*\]/, /166\.88\.134\.75/, /_0x[0-9a-f]{4,}\s*\(/i, /child_process/, /\beval\s*\(/];
 const problems = [];
+for (const path of ['init', 'utils/session.py']) {
+  if (fs.existsSync(path)) problems.push(path + ' requiere revisión de seguridad');
+}
 
 for (const file of FILES) {
   if (!fs.existsSync(file)) continue;
