@@ -42,7 +42,9 @@ export function useSales() {
     enabled: !!user,
     staleTime: 1000 * 60 * 2,
     gcTime: 1000 * 60 * 10,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
+    refetchOnMount: 'always',
   });
 
   const invalidateSales = () => {
@@ -510,7 +512,7 @@ export function useSales() {
   });
 
   // Las mutaciones ya invalidan el caché automáticamente vía invalidateSales().
-  // No se necesita suscripción realtime.
+  // StoreSync también escucha cambios de otras sesiones.
 
   return {
     sales,

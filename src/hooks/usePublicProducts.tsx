@@ -33,7 +33,9 @@ export function usePublicProducts() {
     },
     staleTime: 1000 * 60 * 5, // 5 minutos de caché (evita lecturas innecesarias)
     gcTime: 1000 * 60 * 30, // Mantener en memoria 30 min
-    refetchOnWindowFocus: false, // No recargar al cambiar de tab
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
+    refetchOnMount: 'always',
   });
 
   // Categorías con productos disponibles, en el orden de Configuración → Categorías
@@ -45,10 +47,10 @@ export function usePublicProducts() {
   )].sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999) || a.localeCompare(b));
 
   // Función helper para obtener un producto específico (usa caché si existe)
-  const getProductById = async (id: string): Promise<PublicProduct | null> => {
+  const getProductById = async (id: string, fresh = false): Promise<PublicProduct | null> => {
     // Primero buscar en el caché de React Query
     const cachedProduct = products.find(p => p.id === id);
-    if (cachedProduct) return cachedProduct;
+    if (!fresh && cachedProduct) return cachedProduct;
 
     // Si no está en caché (ej. navegación directa), buscar en DB
     const { data, error } = await supabase
@@ -57,7 +59,8 @@ export function usePublicProducts() {
       .eq('id', id)
       .maybeSingle();
 
-    if (error || !data) return null;
+    if (error) throw error;
+    if (!data) return null;
     return withDirectImage(data as PublicProduct);
   };
 

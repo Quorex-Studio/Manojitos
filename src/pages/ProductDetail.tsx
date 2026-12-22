@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useInView } from 'framer-motion';
@@ -32,14 +33,19 @@ const availableSizesCount = (p: { product_variants?: unknown[]; sizes: string[] 
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { products, getProductById, loading: productsLoading } = usePublicProducts();
+  const { products, getProductById } = usePublicProducts();
   const { items, addItem, isInCart, getItemQuantity } = useCart();
   const { rate, convertToBS } = useExchangeRate();
   const { addToHistory, getRecentlyViewed } = useBrowsingHistory();
   
   // --- STATE ---
-  const [product, setProduct] = useState<PublicProduct | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data: product, isLoading: loading } = useQuery({
+    queryKey: ['product-detail', id],
+    enabled: !!id,
+    queryFn: () => getProductById(id!, true),
+    refetchOnWindowFocus: 'always',
+  });
+  const recorded = useRef<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
   const [imageZoomed, setImageZoomed] = useState(false);
@@ -50,30 +56,10 @@ export default function ProductDetail() {
 
   // --- DERIVED / EFFECTS ---
   useEffect(() => {
-    if (!id) return;
-    let cancelled = false;
-
-    const loadProduct = async () => {
-      setLoading(true);
-      const data = await getProductById(id);
-      if (cancelled) return;
-      setProduct(data);
-      setLoading(false);
-      
-      if (data) {
-        addToHistory({
-          id: data.id,
-          name: data.name,
-          image_url: data.image_url,
-          price_usd: data.price_usd
-        });
-      }
-    };
-
-    loadProduct();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+    if (!product || recorded.current === product.id) return;
+    recorded.current = product.id;
+    addToHistory({ id: product.id, name: product.name, image_url: product.image_url, price_usd: product.price_usd });
+  }, [product, addToHistory]);
 
   // Tallas o tonos cargados en el producto; la categoría dice cómo se llaman
   const { byName } = useProductCategories();

@@ -36,7 +36,9 @@ export function useProducts() {
     enabled: !!user,
     staleTime: 1000 * 60 * 2, // 2 minutos
     gcTime: 1000 * 60 * 10,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
+    refetchOnMount: 'always',
   });
   const addProduct = useMutation({
     mutationFn: async (product: Omit<Product, 'id' | 'user_id' | 'sold_count' | 'created_at' | 'updated_at'>) => {
@@ -147,7 +149,7 @@ export function useProducts() {
   };
 
   // Las mutaciones ya invalidan el caché automáticamente.
-  // No se necesita suscripción realtime.
+  // StoreSync también escucha cambios de otras sesiones.
 
   return {
     products,

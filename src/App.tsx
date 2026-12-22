@@ -1,3 +1,4 @@
+import { StoreSync } from '@/components/StoreSync';
 // App principal de la tienda
 import { isChunkLoadError, reloadForNewVersion } from '@/lib/chunkReload';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
@@ -251,6 +252,7 @@ const App = () => (
         <CurrencyProvider>
           <BrowserRouter>
             <AuthProvider>
+              <StoreSync />
               <CartProvider>
                 <TooltipProvider>
                 <ConfirmProvider>
