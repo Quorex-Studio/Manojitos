@@ -1,5 +1,6 @@
+import { useProductPhoto } from '@/hooks/useProductPhoto';
 import { useQuery } from '@tanstack/react-query';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useInView } from 'framer-motion';
 import { ArrowLeft, ShoppingBag, Minus, Plus, Check, Package, Truck, Shield, Heart, ChevronLeft, ChevronRight } from 'reicon-react';
@@ -153,6 +154,11 @@ export default function ProductDetail() {
     }, 500);
   };
 
+  const photo = useProductPhoto(product?.image_url, true);
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [id]);
+
   // --- RENDER ---
   if (loading) {
     return (
@@ -244,17 +250,19 @@ export default function ProductDetail() {
               onMouseEnter={() => setImageZoomed(true)}
               onMouseLeave={() => setImageZoomed(false)}
             >
-              {product.image_url ? (
+              {photo.src ? (
                 <motion.img
-                  src={product.image_url}
+                  key={photo.photoKey} {...photo.photoProps}
                   alt={product.name}
                   className="w-full h-full object-cover"
                   animate={{ scale: imageZoomed ? 1.08 : 1 }}
                   transition={{ duration: 0.6, ease: 'easeOut' }}
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-secondary/20 to-secondary/5">
+                <div className="w-full h-full flex items-center justify-center flex-col gap-3 bg-gradient-to-br from-secondary/20 to-secondary/5">
                   <Package className="w-24 h-24 text-muted-foreground/15" />
+                  <span className="text-sm text-muted-foreground">Foto no disponible</span>
+                  {product.image_url && <button type="button" className="rounded-full border bg-background px-5 py-3 text-sm" onClick={photo.retry}>Reintentar foto</button>}
                 </div>
               )}
             </div>

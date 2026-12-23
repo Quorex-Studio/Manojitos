@@ -1,3 +1,4 @@
+import { useProductPhoto } from '@/hooks/useProductPhoto';
 import { useState, memo, forwardRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -21,6 +22,7 @@ interface ProductCardProps {
 // Tarjeta de producto "la foto manda" (ver DESIGN.md): imagen 4:5 a sangre sobre el
 // estudio neutro, nombre y precio siempre visibles, acción rápida en un botón circular.
 export const ProductCard = memo(forwardRef<HTMLDivElement, ProductCardProps>(function ProductCard({ product, index = 0, allProducts }, ref) {
+  const photo = useProductPhoto(product.image_url);
   const [isAdding, setIsAdding] = useState(false);
   const { addItem, getItemQuantity } = useCart();
   const navigate = useNavigate();
@@ -95,9 +97,9 @@ export const ProductCard = memo(forwardRef<HTMLDivElement, ProductCardProps>(fun
       >
         {/* Imagen 4:5 sobre el "estudio" */}
         <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-studio">
-          {product.image_url ? (
+          {photo.src ? (
             <img
-              src={product.image_url}
+              key={photo.photoKey} {...photo.photoProps}
               alt={product.name}
               loading="lazy"
               decoding="async"
