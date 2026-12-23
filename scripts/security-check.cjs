@@ -1,7 +1,7 @@
 // Static checks only. Run before npm install, development and builds.
 const fs = require('node:fs');
 const path = require('node:path');
-const root = __dirname;
+const root = path.dirname(__dirname);
 const blocked = [];
 const check = file => {
   const full = path.join(root, file);
