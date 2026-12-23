@@ -4,11 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node api.js && vite",
-    "build": "node api.js && vite build",
+    "dev": "vite",
+    "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "preinstall": "node security-check.cjs",
+    "prebuild": "node security-check.cjs",
+    "predev": "node security-check.cjs",
+    "prebuild:dev": "node security-check.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.5.7",
