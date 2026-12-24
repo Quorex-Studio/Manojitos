@@ -39,6 +39,11 @@ import { EditSaleDialog } from '@/components/sales/EditSaleDialog';
 import { PAYMENT_METHOD_LABELS } from '@/lib/paymentMethodFields';
 import { Sale, Product, CheckoutItem, OrderItem, ProductDebtor, SaleStatus, SalePayment, SaleReturnType } from '@/types';
 
+// Compare invoice totals in cents so display and collection use the same balance.
+function pendingUsd(total: number, paid: number) {
+  return Math.max(0, Math.round(total * 100) - Math.round(paid * 100)) / 100;
+}
+
 export interface GroupedReceivable {
   id: string;
   client_name: string;
@@ -88,7 +93,7 @@ const saleGroupReceipt = (group: GroupedSale, payments: ReceiptPayment[] = []): 
     paid,
     totalBs,
     payments: group.is_credit ? payments : [],
-    status: group.is_credit && group.total_usd - paid > 0.009 ? 'por_cobrar' : 'pagado',
+    status: group.is_credit && pendingUsd(group.total_usd, paid) > 0 ? 'por_cobrar' : 'pagado',
   };
 };
 
@@ -335,7 +340,7 @@ export default function Sales() {
   const openAbono = (group: GroupedReceivable, settle: boolean) => {
     setAbonoGroup(group);
     setAbonoSettle(settle);
-    setAbonoAmount(settle ? Math.max(0, group.total_usd - group.amount_paid).toFixed(2) : '');
+    setAbonoAmount(settle ? Math.max(0, pendingUsd(group.total_usd, group.amount_paid)).toFixed(2) : '');
     setAbonoPaymentMethod('');
   };
 
@@ -439,7 +444,7 @@ export default function Sales() {
     
     return allGroups.filter(group => {
       if (group.sales.every(s => Number(s.returned_quantity || 0) >= Number(s.quantity))) return false;
-      const pendingAmountUsd = group.total_usd - group.amount_paid;
+      const pendingAmountUsd = pendingUsd(group.total_usd, group.amount_paid);
       // Por cobrar si pendingAmountUsd > 0. Pagado si pendingAmountUsd <= 0.
       if (receivableTab === 'paid') return pendingAmountUsd <= 0;
       return pendingAmountUsd > 0;
@@ -873,7 +878,7 @@ export default function Sales() {
       c.groups.push(g);
       c.total += g.total_usd;
       c.paid += g.amount_paid;
-      c.pending += Math.max(0, g.total_usd - g.amount_paid);
+      c.pending += pendingUsd(g.total_usd, g.amount_paid);
       if (new Date(g.created_at) > new Date(c.lastDate)) c.lastDate = g.created_at;
       map.set(key, c);
     }
@@ -950,7 +955,7 @@ export default function Sales() {
   };
 
   const renderReceivableCard = (group: GroupedReceivable) => {
-                    const pendingAmountUsd = group.total_usd - group.amount_paid;
+                    const pendingAmountUsd = pendingUsd(group.total_usd, group.amount_paid);
                     const isPartial = group.amount_paid > 0 && group.amount_paid < group.total_usd;
                     const isBsPayment = ['pago_movil', 'efectivo_bs', 'transferencia', 'credito'].includes(group.payment_method);
                     const remainingBs = group.total_bs ? (group.total_bs * (pendingAmountUsd / group.total_usd)) : 0;
@@ -1027,7 +1032,7 @@ export default function Sales() {
                         {/* Solo permitir abonar / marcar pagado si aún hay saldo.
                             Una cuenta saldada (pendingAmountUsd <= 0) no debe poder
                             recibir más abonos ni volver a marcarse como pagada. */}
-                        {pendingAmountUsd > 0.005 ? (
+                        {pendingAmountUsd > 0 ? (
                           <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 w-full mt-2 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
                             <Button
                               variant="outline"
@@ -1740,7 +1745,7 @@ export default function Sales() {
             <DialogTitle>{abonoSettle ? 'Marcar como pagada' : 'Reportar Abono'}</DialogTitle>
             {abonoSettle && abonoGroup && (
               <DialogDescription>
-                Se registra el pago de ${(abonoGroup.total_usd - abonoGroup.amount_paid).toFixed(2)} de {abonoGroup.client_name} y la cuenta queda saldada. Indica cómo pagó.
+                Se registra el pago de ${(pendingUsd(abonoGroup.total_usd, abonoGroup.amount_paid)).toFixed(2)} de {abonoGroup.client_name} y la cuenta queda saldada. Indica cómo pagó.
               </DialogDescription>
             )}
           </DialogHeader>
@@ -1777,7 +1782,7 @@ export default function Sales() {
               </div>
               {abonoGroup && (
                 <p className="text-xs text-muted-foreground">
-                  Deuda pendiente actual: ${(abonoGroup.total_usd - abonoGroup.amount_paid).toFixed(2)}
+                  Deuda pendiente actual: ${(pendingUsd(abonoGroup.total_usd, abonoGroup.amount_paid)).toFixed(2)}
                 </p>
               )}
             </div>
