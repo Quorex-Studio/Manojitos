@@ -126,6 +126,7 @@ export function EditSaleDialog({ items, onOpenChange, onSaved }: EditSaleDialogP
       const { sanitizeText } = await import('@/lib/validations');
       // 1. Cuenta nueva (si se pidió): así la venta y lo que debe quedan en su ficha de Clientes
       let customerUserId = userId;
+      let savedWithoutAccount = false;
       if (!customerUserId && createAccount) {
         const account = await createCustomerAccount({
           email: client.email.trim().toLowerCase(),
@@ -158,7 +159,7 @@ export function EditSaleDialog({ items, onOpenChange, onSaved }: EditSaleDialogP
           if (e2) throw e2;
         }
         // 3. Cliente, método, nota, nombre de la línea y fecha
-        const { error } = await supabase.from('sales').update({
+        const { data: savedSale, error } = await supabase.from('sales').update({
           product_name: sanitizeText(line.name.trim()).slice(0, 200),
           client_name: client.name.trim() ? sanitizeText(client.name.trim()) : null,
           client_dni: client.dni.trim() || null,
@@ -169,8 +170,9 @@ export function EditSaleDialog({ items, onOpenChange, onSaved }: EditSaleDialogP
           payment_method: method || sale.payment_method,
           notes: cleanNotes,
           ...(createdAt ? { created_at: createdAt } : {}),
-        }).eq('id', sale.id);
+        }).eq('id', sale.id).select('customer_user_id').single();
         if (error) throw error;
+        if (customerUserId && !savedSale.customer_user_id) savedWithoutAccount = true;
       }
 
       // 4. El pago registrado al vender lleva el mismo método (cuadra los ingresos por método).
@@ -185,11 +187,13 @@ export function EditSaleDialog({ items, onOpenChange, onSaved }: EditSaleDialogP
 
       queryClient.invalidateQueries({ queryKey: ['admin-sales'] });
       queryClient.invalidateQueries({ queryKey: ['customers'] });
-      toast.success('Venta actualizada', { description: createAccount && !userId ? `Se creó la cuenta de ${client.name} con ${client.email}.` : undefined });
+      if (savedWithoutAccount) {
+        toast.warning('Venta guardada sin vincular', { description: 'Los datos de contacto se guardaron. La ficha elegida no tiene una cuenta de acceso válida. Revisa Clientes.', duration: 10000 });
+      } else toast.success('Venta actualizada', { description: createAccount && !userId ? `Se creó la cuenta de ${client.name} con ${client.email}.` : undefined });
       onSaved?.();
       onOpenChange(false);
     } catch (err) {
-      toast.error('No se pudo guardar', { description: err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err) });
+      toast.error('No se pudo guardar', { description: (err as {code?: string})?.code === '23503' && (err as {message?: string}).message?.includes('sales_customer_user_id_fkey') ? 'La cuenta ya no existe. Quita el vínculo o selecciona otra cuenta.' : err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err) });
     } finally {
       setSaving(false);
     }
